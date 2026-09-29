@@ -25,5 +25,8 @@ public enum PostType {
     COMMUNITY_NEWS,
     MAINTENANCE,
     COMMITTEE_NOTICE,
-    MEETING
+    MEETING,
+    RECOMMENDATION,
+    PHOTO,
+    VIDEO
 }

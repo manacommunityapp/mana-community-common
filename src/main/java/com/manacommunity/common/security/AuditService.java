@@ -2,6 +2,8 @@ package com.manacommunity.common.security;
 
 import com.manacommunity.common.user.security.UserPrincipal;
 
+import com.manacommunity.common.enums.AuditAction;
+import com.manacommunity.common.enums.AuditModule;
 import com.manacommunity.common.model.AuditLog;
 import com.manacommunity.common.repository.AuditLogRepository;
 import jakarta.servlet.http.HttpServletRequest;

@@ -2,6 +2,7 @@ package com.manacommunity.common.util;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.manacommunity.common.security.CorrelationIdFilter;
 import com.manacommunity.common.exception.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

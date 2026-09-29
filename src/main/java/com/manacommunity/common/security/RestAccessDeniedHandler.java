@@ -9,6 +9,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 
+import com.manacommunity.common.util.SecurityErrorWriter;
 import java.io.IOException;
 
 /**

@@ -2,6 +2,7 @@ package com.manacommunity.common.model;
 
 import com.manacommunity.common.user.model.AppUser;
 
+import com.manacommunity.common.enums.*;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;

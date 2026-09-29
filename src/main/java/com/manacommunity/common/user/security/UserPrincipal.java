@@ -43,6 +43,7 @@ public class UserPrincipal implements UserDetails {
     public Long getId() { return id; }
     public Long getUserId() { return id; }
     public AppUser getUser() { return user; }
+    public AppUser getAppUser() { return user; }
 
     public Long getCommunityId() {
         return user != null && user.getCommunity() != null ? user.getCommunity().getId() : null;

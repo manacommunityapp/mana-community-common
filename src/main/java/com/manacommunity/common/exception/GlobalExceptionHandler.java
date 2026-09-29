@@ -100,17 +100,12 @@ public class GlobalExceptionHandler {
         return build(ex.getStatus(), ex.getErrorCode(), ex.getMessage(), request, null);
     }
 
+
+
     @ExceptionHandler(InvalidBidAmountException.class)
     public ResponseEntity<ErrorResponse> handleInvalidBid(
             InvalidBidAmountException ex, HttpServletRequest request) {
         log.warn("Invalid bid: {}", ex.getMessage());
-        return build(ex.getStatus(), ex.getErrorCode(), ex.getMessage(), request, null);
-    }
-
-    @ExceptionHandler(UnauthorizedActionException.class)
-    public ResponseEntity<ErrorResponse> handleUnauthorized(
-            UnauthorizedActionException ex, HttpServletRequest request) {
-        log.warn("Unauthorized action: {}", ex.getMessage());
         return build(ex.getStatus(), ex.getErrorCode(), ex.getMessage(), request, null);
     }
 
@@ -127,6 +122,15 @@ public class GlobalExceptionHandler {
         log.warn("Auction state error: {}", ex.getMessage());
         return build(ex.getStatus(), ex.getErrorCode(), ex.getMessage(), request, null);
     }
+
+    @ExceptionHandler(UnauthorizedActionException.class)
+    public ResponseEntity<ErrorResponse> handleUnauthorized(
+            UnauthorizedActionException ex, HttpServletRequest request) {
+        log.warn("Unauthorized action: {}", ex.getMessage());
+        return build(ex.getStatus(), ex.getErrorCode(), ex.getMessage(), request, null);
+    }
+
+
 
     @ExceptionHandler(InvalidFileUploadException.class)
     public ResponseEntity<ErrorResponse> handleInvalidFile(
