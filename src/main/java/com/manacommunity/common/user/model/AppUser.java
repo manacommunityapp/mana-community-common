@@ -77,8 +77,22 @@ public class AppUser {
     private String govtIdType; // AADHAAR, VOTER_ID, DRIVING_LICENCE
 
     @JsonIgnore
+    @Convert(converter = com.manacommunity.common.security.FieldEncryptionConverter.class)
     @Column(name = "govt_id_number", length = 255)
     private String govtIdNumber;
+
+    @Column(name = "mfa_enabled")
+    @Builder.Default
+    private Boolean mfaEnabled = false;
+
+    @JsonIgnore
+    @Convert(converter = com.manacommunity.common.security.FieldEncryptionConverter.class)
+    @Column(name = "mfa_secret", length = 255)
+    private String mfaSecret;
+
+    @JsonIgnore
+    @Column(name = "mfa_backup_codes", columnDefinition = "TEXT")
+    private String mfaBackupCodes; // comma-separated SHA-256 hashes
 
     @Column(name = "flat_no", length = 20)
     private String flatNo;
@@ -150,4 +164,16 @@ public class AppUser {
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
     }
+
+    public String getUsername() {
+        return email != null ? email : fullName;
+    }
+
+    public boolean hasRole(String roleName) {
+        if (roleName == null) return false;
+        String cleanTarget = roleName.startsWith("ROLE_") ? roleName.substring(5) : roleName;
+        String cleanRole = (role != null && role.startsWith("ROLE_")) ? role.substring(5) : role;
+        return cleanRole != null && cleanRole.equalsIgnoreCase(cleanTarget);
+    }
+
 }

@@ -44,31 +44,37 @@ public class JwtTokenProvider {
     public static final String TYPE_ACCESS = "access";
     public static final String TYPE_REFRESH = "refresh";
 
-    private final SecretKey key;
+    private final JwtKeyStore keyStore;
     private final long expirationMs;
     private final long refreshExpirationMs;
     private final String issuer;
 
     private static final String INSECURE_DEFAULT_PREFIX = "dev-only-insecure-secret";
 
+    @org.springframework.beans.factory.annotation.Autowired
     public JwtTokenProvider(
-            @Value("${app.security.jwt.secret}") String secret,
+            JwtKeyStore keyStore,
             @Value("${app.security.jwt.expiration-ms:900000}") long expirationMs,
             @Value("${app.security.jwt.refresh-expiration-ms:604800000}") long refreshExpirationMs,
-            @Value("${app.security.jwt.issuer:mana-community}") String issuer,
-            @Value("${app.security.mock-auth-enabled:false}") boolean mockAuthEnabled) {
+            @Value("${app.security.jwt.issuer:mana-community}") String issuer) {
+        this.keyStore = keyStore;
+        this.expirationMs = expirationMs;
+        this.refreshExpirationMs = refreshExpirationMs;
+        this.issuer = issuer;
+    }
 
-        byte[] keyBytes = secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
-        if (keyBytes.length < 32) {
-            throw new IllegalStateException(
-                    "app.security.jwt.secret must be at least 32 characters (256 bits) for HS256.");
-        }
-        if (!mockAuthEnabled && secret.startsWith(INSECURE_DEFAULT_PREFIX)) {
+    public JwtTokenProvider(
+            String secret,
+            long expirationMs,
+            long refreshExpirationMs,
+            String issuer,
+            boolean mockAuthEnabled) {
+        if (!mockAuthEnabled && secret != null && secret.startsWith(INSECURE_DEFAULT_PREFIX)) {
             throw new IllegalStateException(
                     "The default dev JWT secret must not be used outside of local development. "
                     + "Set the JWT_SECRET environment variable to a unique, random value.");
         }
-        this.key = io.jsonwebtoken.security.Keys.hmacShaKeyFor(keyBytes);
+        this.keyStore = new JwtKeyStore(secret, JwtKeyStore.DEFAULT_PRIMARY_KID, null);
         this.expirationMs = expirationMs;
         this.refreshExpirationMs = refreshExpirationMs;
         this.issuer = issuer;
@@ -87,6 +93,7 @@ public class JwtTokenProvider {
     private String build(AppUser user, String type, long ttlMs) {
         Instant now = Instant.now();
         return Jwts.builder()
+                .header().keyId(keyStore.getActiveKeyId()).and()
                 .issuer(issuer)
                 .subject(user.getEmail())
                 .claim("uid", user.getId())
@@ -94,7 +101,7 @@ public class JwtTokenProvider {
                 .claim(TYPE_CLAIM, type)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(ttlMs)))
-                .signWith(key) // HS256 — algorithm inferred from key size
+                .signWith(keyStore.getActiveKey())
                 .compact();
     }
 
@@ -143,10 +150,22 @@ public class JwtTokenProvider {
         return parse(token).getPayload().getSubject();
     }
 
+    public JwtKeyStore getKeyStore() {
+        return keyStore;
+    }
+
     private Jws<Claims> parse(String token) {
         return Jwts.parser()
                 .requireIssuer(issuer)
-                .verifyWith(key)
+                .keyLocator(header -> {
+                    Object kidObj = header.get("kid");
+                    String kid = kidObj != null ? kidObj.toString() : null;
+                    SecretKey k = keyStore.getKey(kid);
+                    if (k == null) {
+                        throw new JwtException("No matching key found in keyring for kid: " + kid);
+                    }
+                    return k;
+                })
                 .build()
                 .parseSignedClaims(token);
     }

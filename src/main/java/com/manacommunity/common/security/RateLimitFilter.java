@@ -36,6 +36,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private final boolean enabled;
     private final int limit;
+    private final int sensitiveLimit;
     private final boolean trustForwardedHeader;
 
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
@@ -43,9 +44,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
     public RateLimitFilter(
             @Value("${app.security.rate-limit.enabled:true}") boolean enabled,
             @Value("${app.security.rate-limit.requests-per-minute:300}") int requestsPerMinute,
+            @Value("${app.security.rate-limit.sensitive-requests-per-minute:20}") int sensitiveRequestsPerMinute,
             @Value("${app.security.rate-limit.trust-forwarded-header:false}") boolean trustForwardedHeader) {
         this.enabled = enabled;
         this.limit = requestsPerMinute;
+        this.sensitiveLimit = sensitiveRequestsPerMinute;
         this.trustForwardedHeader = trustForwardedHeader;
     }
 
@@ -53,19 +56,22 @@ public class RateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
         // Only meter API traffic; let static assets / swagger through untouched.
-        if (!enabled || !request.getRequestURI().startsWith("/api/")) {
+        String uri = request.getRequestURI();
+        if (!enabled || !uri.startsWith("/api/")) {
             chain.doFilter(request, response);
             return;
         }
 
-        String clientId = clientIp(request);
+        boolean isSensitive = isSensitivePath(uri);
+        int effectiveLimit = isSensitive ? sensitiveLimit : limit;
+        String trackingKey = isSensitive ? clientIp(request) + ":sensitive" : clientIp(request);
         long now = System.currentTimeMillis();
 
         if (windows.size() > MAX_TRACKED_CLIENTS) {
             windows.entrySet().removeIf(e -> now - e.getValue().start >= WINDOW_MS);
         }
 
-        Window window = windows.compute(clientId, (k, current) -> {
+        Window window = windows.compute(trackingKey, (k, current) -> {
             if (current == null || now - current.start >= WINDOW_MS) {
                 return new Window(now); // fresh window, count starts at 1
             }
@@ -73,14 +79,20 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return current;
         });
 
-        if (window.count.get() > limit) {
+        if (window.count.get() > effectiveLimit) {
             long retryAfter = Math.max(1, (WINDOW_MS - (now - window.start)) / 1000);
             writeTooManyRequests(request, response, retryAfter);
-            log.warn("Rate limit exceeded for {} on {}", clientId, request.getRequestURI());
+            log.warn("Rate limit exceeded for {} on sensitive={} path {}", trackingKey, isSensitive, uri);
             return;
         }
 
         chain.doFilter(request, response);
+    }
+
+    private boolean isSensitivePath(String uri) {
+        return uri.startsWith("/api/auth/login") ||
+               uri.startsWith("/api/auth/mfa") ||
+               uri.startsWith("/api/otp");
     }
 
     private String clientIp(HttpServletRequest request) {
