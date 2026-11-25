@@ -39,10 +39,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Value("${app.security.mock-auth-enabled:false}")
     private boolean mockAuthEnabled;
 
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider,
-                                   AppUserRepository userRepository,
-                                   RolePermissionRepository rolePermissionRepository,
-                                   Environment environment) {
+    public JwtAuthenticationFilter(
+            @org.springframework.beans.factory.annotation.Autowired(required = false) JwtTokenProvider jwtTokenProvider,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) AppUserRepository userRepository,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) RolePermissionRepository rolePermissionRepository,
+            Environment environment) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.userRepository = userRepository;
         this.rolePermissionRepository = rolePermissionRepository;
@@ -67,7 +68,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
 
-        if (SecurityContextHolder.getContext().getAuthentication() != null) {
+        if (jwtTokenProvider == null || SecurityContextHolder.getContext().getAuthentication() != null) {
             filterChain.doFilter(request, response);
             return;
         }

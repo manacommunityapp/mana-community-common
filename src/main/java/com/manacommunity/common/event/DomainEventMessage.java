@@ -1,5 +1,6 @@
 package com.manacommunity.common.event;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,6 +14,7 @@ import java.util.UUID;
 /**
  * Standard enterprise domain event envelope for Mana Community services.
  * Compatible with Kafka, RabbitMQ, and direct REST event ingestion.
+ * Supports explicit schema versioning and distributed tracing propagation.
  */
 @Data
 @Builder
@@ -20,14 +22,22 @@ import java.util.UUID;
 @AllArgsConstructor
 public class DomainEventMessage implements Serializable {
 
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
+
+    public static final String DEFAULT_SCHEMA_VERSION = "1.0.0";
+
+    @Builder.Default
+    private String schemaVersion = DEFAULT_SCHEMA_VERSION;
 
     @Builder.Default
     private String eventId = UUID.randomUUID().toString();
 
+    @NotBlank(message = "eventType is required")
     private String eventType;
 
     private Long communityId;
+
+    private Long organizationId;
 
     private Long targetUserId;
 
@@ -46,6 +56,10 @@ public class DomainEventMessage implements Serializable {
 
     private String producerService;
 
+    private String correlationId;
+
+    private String traceparent;
+
     @Builder.Default
     private String timestamp = Instant.now().toString();
 
@@ -62,6 +76,7 @@ public class DomainEventMessage implements Serializable {
             String producerService
     ) {
         return DomainEventMessage.builder()
+                .schemaVersion(DEFAULT_SCHEMA_VERSION)
                 .eventId(UUID.randomUUID().toString())
                 .eventType(eventType)
                 .communityId(communityId)

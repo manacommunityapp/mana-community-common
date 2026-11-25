@@ -29,7 +29,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
     private final IdempotencyService idempotencyService;
 
-    public IdempotencyFilter(IdempotencyService idempotencyService) {
+    public IdempotencyFilter(@org.springframework.beans.factory.annotation.Autowired(required = false) IdempotencyService idempotencyService) {
         this.idempotencyService = idempotencyService;
     }
 
@@ -40,7 +40,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         String method = request.getMethod().toUpperCase();
         String idempotencyKey = request.getHeader(IDEMPOTENCY_HEADER);
 
-        if (idempotencyKey == null || idempotencyKey.isBlank() || !MUTATING_METHODS.contains(method)) {
+        if (idempotencyService == null || idempotencyKey == null || idempotencyKey.isBlank() || !MUTATING_METHODS.contains(method)) {
             filterChain.doFilter(request, response);
             return;
         }

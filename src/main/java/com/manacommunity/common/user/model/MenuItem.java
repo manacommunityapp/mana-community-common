@@ -94,4 +94,23 @@ public class MenuItem {
 
     @PreUpdate
     void onUpdate() { updatedAt = LocalDateTime.now(); }
+
+    public static class MenuItemBuilder {
+        public MenuItemBuilder label(String label) {
+            this.menuLabel = label;
+            return this;
+        }
+
+        public MenuItemBuilder routePath(String routePath) {
+            this.route = routePath;
+            return this;
+        }
+
+        public MenuItemBuilder permissionKey(String permissionKey) {
+            if (permissionKey != null && !permissionKey.isBlank()) {
+                this.menuKey = permissionKey;
+            }
+            return this;
+        }
+    }
 }

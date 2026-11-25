@@ -68,6 +68,12 @@ public class UserProfile {
     protected void onCreate() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
+        if (posts == null) posts = 0;
+        if (connections == null) connections = 0;
+        if (eventsAttended == null) eventsAttended = 0;
+        if (itemsSold == null) itemsSold = 0;
+        if (jobsPosted == null) jobsPosted = 0;
+        if (sportsPlayed == null) sportsPlayed = 0;
     }
 
     @PreUpdate
