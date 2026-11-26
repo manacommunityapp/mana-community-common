@@ -25,6 +25,7 @@ public class NotificationClient {
     private final RestTemplate restTemplate;
     private final String notificationServiceUrl;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public NotificationClient(
             @Value("${notification.service.url:http://localhost:8093}") String notificationServiceUrl
     ) {
