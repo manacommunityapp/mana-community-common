@@ -6,12 +6,16 @@ import com.manacommunity.common.model.AuditLog;
 import com.manacommunity.common.repository.AuditLogRepository;
 import com.manacommunity.common.security.CorrelationIdFilter;
 import com.manacommunity.common.user.security.UserPrincipal;
+import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -45,6 +49,55 @@ public class TamperResistantAuditService {
     private static final String GENESIS_PREV_HASH = "0000000000000000000000000000000000000000000000000000000000000000";
 
     private final AuditLogRepository auditLogRepository;
+
+    @Value("${app.audit.hmac-secret:}")
+    private String configuredHmacSecret;
+
+    @Autowired(required = false)
+    private Environment environment;
+
+    @PostConstruct
+    void validateHmacSecret() {
+        resolveHmacSecret(true);
+    }
+
+    String resolveHmacSecret() {
+        return resolveHmacSecret(false);
+    }
+
+    private String resolveHmacSecret(boolean startup) {
+        if (configuredHmacSecret != null && !configuredHmacSecret.isBlank()) {
+            return configuredHmacSecret;
+        }
+        String envSecret = System.getenv("AUDIT_HMAC_SECRET");
+        if (envSecret != null && !envSecret.isBlank()) {
+            return envSecret;
+        }
+        if (isStrictProductionProfile()) {
+            throw new IllegalStateException("FATAL: app.audit.hmac-secret / AUDIT_HMAC_SECRET must be set in production");
+        }
+        if (startup) {
+            log.warn("TamperResistantAuditService: using dev/test fallback audit HMAC secret");
+        }
+        return DEFAULT_HMAC_SECRET;
+    }
+
+    private boolean isStrictProductionProfile() {
+        if (environment == null) {
+            return false;
+        }
+        String[] active = environment.getActiveProfiles();
+        if (active.length == 0) {
+            return false;
+        }
+        for (String p : active) {
+            if ("dev".equalsIgnoreCase(p) || "test".equalsIgnoreCase(p)
+                    || "local".equalsIgnoreCase(p) || "default".equalsIgnoreCase(p)) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     public static String sha256Hex(String data) {
         if (data == null) return "NULL";
@@ -141,8 +194,9 @@ public class TamperResistantAuditService {
             String canonicalPayload = computeCanonicalPayload(effectiveTenant, nextSequence, now, userId, username,
                     action.name(), module.name(), resourceType, resourceId, oldValueJson, newValueJson, correlationId, ip);
 
-            String recordHash = hmacSha256Hex(DEFAULT_HMAC_SECRET, prevHash + "::" + canonicalPayload);
-            String signature = hmacSha256Hex(DEFAULT_HMAC_SECRET + "_SIGN", recordHash + "::" + nextSequence);
+            String hmacSecret = resolveHmacSecret();
+            String recordHash = hmacSha256Hex(hmacSecret, prevHash + "::" + canonicalPayload);
+            String signature = hmacSha256Hex(hmacSecret + "_SIGN", recordHash + "::" + nextSequence);
 
             AuditLog logEntry = AuditLog.builder()
                     .tenantId(effectiveTenant)

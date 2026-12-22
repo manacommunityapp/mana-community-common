@@ -181,4 +181,42 @@ public class SecurityBaselineTest {
         assertTrue(profile.isEmailVerified());
         assertEquals("Rahul Sharma", profile.getName());
     }
+
+    @Test
+    @DisplayName("7. OIDC Service (Strict): Verifies RS256 signatures and rejects forged tokens")
+    void testOidcStrictSignatureVerification() throws Exception {
+        java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("RSA");
+        kpg.initialize(2048);
+        java.security.KeyPair keyPair = kpg.generateKeyPair();
+
+        ObjectMapper mapper = new ObjectMapper();
+        OidcService strictOidc = new OidcService(mapper, "https://accounts.google.com", "mana-community-web", true);
+        strictOidc.registerPublicKey("test-kid-1", keyPair.getPublic());
+
+        long exp = (System.currentTimeMillis() / 1000L) + 3600;
+        String payloadJson = "{\"iss\":\"https://accounts.google.com\",\"aud\":\"mana-community-web\",\"sub\":\"oidc-sub-1\",\"email\":\"verified@gmail.com\",\"email_verified\":true,\"exp\":" + exp + "}";
+        String headerJson = "{\"alg\":\"RS256\",\"kid\":\"test-kid-1\",\"typ\":\"JWT\"}";
+        String headerB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(headerJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String payloadB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(payloadJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        java.security.Signature signer = java.security.Signature.getInstance("SHA256withRSA");
+        signer.initSign(keyPair.getPrivate());
+        signer.update((headerB64 + "." + payloadB64).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        String sigB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(signer.sign());
+
+        OidcService.OidcUserProfile profile = strictOidc.validateAndExtractProfile(headerB64 + "." + payloadB64 + "." + sigB64);
+        assertEquals("verified@gmail.com", profile.getEmail());
+
+        String forgedSig = Base64.getUrlEncoder().withoutPadding().encodeToString("forged".getBytes());
+        assertThrows(SecurityException.class,
+                () -> strictOidc.validateAndExtractProfile(headerB64 + "." + payloadB64 + "." + forgedSig));
+    }
+
+    @Test
+    @DisplayName("8. Recaptcha Service: Fails closed when enabled and token is missing")
+    void testRecaptchaFailsClosedWhenEnabled() {
+        RecaptchaService recaptcha = new RecaptchaService(true, "prod-secret", "https://www.google.com/recaptcha/api/siteverify");
+        assertThrows(com.manacommunity.common.exception.ManaCommunityException.class,
+                () -> recaptcha.verify("", "127.0.0.1"));
+    }
 }
