@@ -22,20 +22,30 @@ import java.util.Map;
 @Component
 public class NotificationClient {
 
+    public static final String INTERNAL_SERVICE_KEY_HEADER = "X-Internal-Service-Key";
+
     private final RestTemplate restTemplate;
     private final String notificationServiceUrl;
+    private final String internalServiceKey;
 
     @org.springframework.beans.factory.annotation.Autowired
     public NotificationClient(
-            @Value("${notification.service.url:http://localhost:8093}") String notificationServiceUrl
+            @Value("${notification.service.url:http://localhost:8093}") String notificationServiceUrl,
+            @Value("${notification.internal.service-key:${INTERNAL_SERVICE_KEY:}}") String internalServiceKey
     ) {
         this.restTemplate = new RestTemplate();
         this.notificationServiceUrl = notificationServiceUrl;
+        this.internalServiceKey = internalServiceKey;
     }
 
     public NotificationClient(RestTemplate restTemplate, String notificationServiceUrl) {
+        this(restTemplate, notificationServiceUrl, null);
+    }
+
+    public NotificationClient(RestTemplate restTemplate, String notificationServiceUrl, String internalServiceKey) {
         this.restTemplate = restTemplate;
         this.notificationServiceUrl = notificationServiceUrl;
+        this.internalServiceKey = internalServiceKey;
     }
 
     /**
@@ -69,6 +79,9 @@ public class NotificationClient {
             }
             if (event.getTraceparent() != null) {
                 headers.set("traceparent", event.getTraceparent());
+            }
+            if (internalServiceKey != null && !internalServiceKey.isBlank()) {
+                headers.set(INTERNAL_SERVICE_KEY_HEADER, internalServiceKey.trim());
             }
 
             HttpEntity<DomainEventMessage> requestEntity = new HttpEntity<>(event, headers);

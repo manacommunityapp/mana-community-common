@@ -1,7 +1,10 @@
 package com.manacommunity.common.tenant;
 
 import com.manacommunity.common.dto.OrganizationDto;
+import com.manacommunity.common.model.Community;
 import com.manacommunity.common.model.TenantBaseEntity;
+import com.manacommunity.common.user.model.AppUser;
+import com.manacommunity.common.user.security.UserPrincipal;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.AfterEach;
@@ -11,8 +14,13 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,6 +32,7 @@ class HierarchicalMultiTenancyCommonTest {
     @AfterEach
     void cleanup() {
         TenantContext.clear();
+        SecurityContextHolder.clearContext();
     }
 
     @Nested
@@ -120,6 +129,56 @@ class HierarchicalMultiTenancyCommonTest {
 
             assertThat(capturedCommunityId.get()).isEqualTo(999L);
             assertThat(TenantContext.getCommunityId()).isNull();
+        }
+
+        @Test
+        @DisplayName("Rejects conflicting X-Community-Id header for authenticated non-super-admin principal")
+        void rejectsSpoofedCommunityHeaderForAuthenticatedUser() throws ServletException, IOException {
+            AppUser user = AppUser.builder()
+                    .id(10L)
+                    .email("resident@mana.test")
+                    .role("MEMBER")
+                    .community(Community.builder().id(100L).name("A").type("APARTMENT").active(true).build())
+                    .build();
+            UserPrincipal principal = new UserPrincipal(
+                    10L, "resident@mana.test", "hash",
+                    List.of(new SimpleGrantedAuthority("ROLE_MEMBER")), user);
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.addHeader(TenantFilter.COMMUNITY_HEADER, "200");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            AtomicBoolean chainCalled = new AtomicBoolean(false);
+
+            filter.doFilter(request, response, (req, res) -> chainCalled.set(true));
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(chainCalled.get()).isFalse();
+        }
+
+        @Test
+        @DisplayName("Binds TenantContext to authenticated principal communityId when header is omitted")
+        void bindsTenantContextFromAuthenticatedPrincipal() throws ServletException, IOException {
+            AppUser user = AppUser.builder()
+                    .id(11L)
+                    .email("resident2@mana.test")
+                    .role("MEMBER")
+                    .community(Community.builder().id(105L).name("B").type("APARTMENT").active(true).build())
+                    .build();
+            UserPrincipal principal = new UserPrincipal(
+                    11L, "resident2@mana.test", "hash",
+                    List.of(new SimpleGrantedAuthority("ROLE_MEMBER")), user);
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            AtomicReference<Long> capturedCommunityId = new AtomicReference<>();
+
+            filter.doFilter(request, response, (req, res) -> capturedCommunityId.set(TenantContext.getCommunityId()));
+
+            assertThat(capturedCommunityId.get()).isEqualTo(105L);
         }
     }
 

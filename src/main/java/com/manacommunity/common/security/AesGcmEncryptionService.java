@@ -3,7 +3,9 @@ package com.manacommunity.common.security;
 import com.manacommunity.common.exception.EncryptionException;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Cipher;
@@ -37,6 +39,9 @@ public class AesGcmEncryptionService {
     @Value("${app.security.encryption.master-password:#{null}}")
     private String masterPassword;
 
+    @Autowired(required = false)
+    private Environment environment;
+
     public AesGcmEncryptionService() {
     }
 
@@ -54,11 +59,32 @@ public class AesGcmEncryptionService {
             if (envPw != null && !envPw.isBlank()) {
                 this.masterPassword = envPw;
             } else {
-                // Default fallback for dev/test environments
+                if (isStrictProductionProfile()) {
+                    throw new IllegalStateException(
+                            "FATAL: app.security.encryption.master-password / ENCRYPTION_MASTER_KEY must be set in production");
+                }
+                // Default fallback for dev/test environments only
                 this.masterPassword = "DevTestEncryptionKey-ChangeInProduction-32chars";
                 log.warn("AesGcmEncryptionService: initialized with dev fallback master key");
             }
         }
+    }
+
+    private boolean isStrictProductionProfile() {
+        if (environment == null) {
+            return false;
+        }
+        String[] active = environment.getActiveProfiles();
+        if (active.length == 0) {
+            return false;
+        }
+        for (String p : active) {
+            if ("dev".equalsIgnoreCase(p) || "test".equalsIgnoreCase(p)
+                    || "local".equalsIgnoreCase(p) || "default".equalsIgnoreCase(p)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public String encrypt(String plaintext) {

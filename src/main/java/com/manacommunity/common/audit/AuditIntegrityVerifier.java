@@ -4,6 +4,8 @@ import com.manacommunity.common.model.AuditLog;
 import com.manacommunity.common.repository.AuditLogRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +29,17 @@ public class AuditIntegrityVerifier {
     private static final String GENESIS_PREV_HASH = "0000000000000000000000000000000000000000000000000000000000000000";
 
     private final AuditLogRepository auditLogRepository;
+
+    @Value("${app.audit.hmac-secret:}")
+    private String configuredHmacSecret;
+
+    private String resolveHmacSecret() {
+        if (configuredHmacSecret != null && !configuredHmacSecret.isBlank()) {
+            return configuredHmacSecret;
+        }
+        String envSecret = System.getenv("AUDIT_HMAC_SECRET");
+        return (envSecret != null && !envSecret.isBlank()) ? envSecret : DEFAULT_HMAC_SECRET;
+    }
 
     @Transactional(readOnly = true)
     public AuditVerificationResult verifyChain(String tenantId) {
@@ -85,7 +98,7 @@ public class AuditIntegrityVerifier {
                     logEntry.getCorrelationId(), logEntry.getIpAddress()
             );
 
-            String expectedRecordHash = TamperResistantAuditService.hmacSha256Hex(DEFAULT_HMAC_SECRET, expectedPrevHash + "::" + canonicalPayload);
+            String expectedRecordHash = TamperResistantAuditService.hmacSha256Hex(resolveHmacSecret(), expectedPrevHash + "::" + canonicalPayload);
             if (!expectedRecordHash.equals(logEntry.getRecordHash())) {
                 anomalies.add("Tampered row content at Seq=" + currentSeq + ": Content altered in database!");
                 return AuditVerificationResult.builder()

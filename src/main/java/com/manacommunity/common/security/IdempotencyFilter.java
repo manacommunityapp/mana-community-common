@@ -1,5 +1,7 @@
 package com.manacommunity.common.security;
 
+import com.manacommunity.common.tenant.TenantContext;
+import com.manacommunity.common.user.security.UserPrincipal;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -7,6 +9,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingResponseWrapper;
@@ -45,18 +49,19 @@ public class IdempotencyFilter extends OncePerRequestFilter {
             return;
         }
 
-        idempotencyKey = idempotencyKey.trim();
+        String rawKey = idempotencyKey.trim();
+        String scopedKey = buildScopedKey(request, method, rawKey);
 
         // Check existing state
-        IdempotencyService.CachedResponse existing = idempotencyService.get(idempotencyKey);
+        IdempotencyService.CachedResponse existing = idempotencyService.get(scopedKey);
         if (existing != null) {
             if (existing.getState() == IdempotencyService.ExecutionState.PROCESSING) {
                 // Another request with the same key is currently running
-                writeConflict(request, response, idempotencyKey);
+                writeConflict(request, response, rawKey);
                 return;
             } else if (existing.getState() == IdempotencyService.ExecutionState.COMPLETED) {
                 // Return cached response
-                log.debug("Serving idempotent cached response for key [{}]", idempotencyKey);
+                log.debug("Serving idempotent cached response for scoped key [{}]", scopedKey);
                 response.setStatus(existing.getStatus());
                 if (existing.getContentType() != null) {
                     response.setContentType(existing.getContentType());
@@ -70,9 +75,9 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         }
 
         // Try to acquire lock
-        boolean acquired = idempotencyService.tryAcquire(idempotencyKey);
+        boolean acquired = idempotencyService.tryAcquire(scopedKey);
         if (!acquired) {
-            writeConflict(request, response, idempotencyKey);
+            writeConflict(request, response, rawKey);
             return;
         }
 
@@ -80,12 +85,28 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         try {
             filterChain.doFilter(request, responseWrapper);
             byte[] body = responseWrapper.getContentAsByteArray();
-            idempotencyService.complete(idempotencyKey, responseWrapper.getStatus(), responseWrapper.getContentType(), body);
+            idempotencyService.complete(scopedKey, responseWrapper.getStatus(), responseWrapper.getContentType(), body);
             responseWrapper.copyBodyToResponse();
         } catch (Exception ex) {
-            idempotencyService.remove(idempotencyKey);
+            idempotencyService.remove(scopedKey);
             throw ex;
         }
+    }
+
+    private String buildScopedKey(HttpServletRequest request, String method, String rawKey) {
+        String tenantPart = TenantContext.getCommunityId() != null
+                ? "c:" + TenantContext.getCommunityId()
+                : "s:" + TenantContext.getTenantId();
+        String userPart = "anon";
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated()) {
+            if (auth.getPrincipal() instanceof UserPrincipal up && up.getId() != null) {
+                userPart = "u:" + up.getId();
+            } else if (auth.getName() != null && !auth.getName().isBlank()) {
+                userPart = "u:" + auth.getName();
+            }
+        }
+        return tenantPart + "|" + userPart + "|" + method + "|" + request.getRequestURI() + "|" + rawKey;
     }
 
     private void writeConflict(HttpServletRequest request, HttpServletResponse response, String key) throws IOException {

@@ -50,6 +50,16 @@ public class DomainEventSchemaRegistry {
                 .build());
 
         register(EventSchemaDefinition.builder()
+                .eventType("MARKETPLACE_ORDER_STATUS_CHANGED")
+                .currentVersion("1.0.0")
+                .supportedVersions(List.of("1.0.0"))
+                .domain("Marketplace")
+                .producingService("mana-community-marketplace")
+                .description("Emitted when a marketplace order transitions to a new fulfillment state")
+                .requiredMetadataKeys(List.of("orderId", "orderNumber", "previousStatus", "newStatus"))
+                .build());
+
+        register(EventSchemaDefinition.builder()
                 .eventType("MARKETPLACE_REFUND_COMPLETED")
                 .currentVersion("1.0.0")
                 .supportedVersions(List.of("1.0.0"))
