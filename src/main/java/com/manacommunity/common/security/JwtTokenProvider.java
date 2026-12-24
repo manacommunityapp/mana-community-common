@@ -24,6 +24,8 @@ import java.util.Date;
  *   <li>{@code sub} — the user's email</li>
  *   <li>{@code uid} — the user's database id</li>
  *   <li>{@code role} — the user's role</li>
+ *   <li>{@code communityId}, {@code name}, {@code flat} — access tokens only, and only when the
+ *       user has them: for services that run on their own database and cannot look the user up</li>
  *   <li>{@code typ} — token type: {@code access} or {@code refresh}</li>
  *   <li>{@code iat}/{@code exp} — issued-at and expiry</li>
  * </ul>
@@ -43,6 +45,11 @@ public class JwtTokenProvider {
     public static final String TYPE_CLAIM = "typ";
     public static final String TYPE_ACCESS = "access";
     public static final String TYPE_REFRESH = "refresh";
+
+    /** Profile claims carried by access tokens. */
+    public static final String COMMUNITY_CLAIM = "communityId";
+    public static final String NAME_CLAIM = "name";
+    public static final String FLAT_CLAIM = "flat";
 
     private final JwtKeyStore keyStore;
     private final long expirationMs;
@@ -92,6 +99,8 @@ public class JwtTokenProvider {
 
     private String build(AppUser user, String type, long ttlMs) {
         Instant now = Instant.now();
+        boolean access = TYPE_ACCESS.equals(type);
+        // A null claim value is left out of the token.
         return Jwts.builder()
                 .header().keyId(keyStore.getActiveKeyId()).and()
                 .issuer(issuer)
@@ -99,10 +108,30 @@ public class JwtTokenProvider {
                 .claim("uid", user.getId())
                 .claim("role", user.getRole())
                 .claim(TYPE_CLAIM, type)
+                .claim(COMMUNITY_CLAIM, access && user.getCommunity() != null ? user.getCommunity().getId() : null)
+                .claim(NAME_CLAIM, access ? user.getFullName() : null)
+                .claim(FLAT_CLAIM, access ? flatLabel(user) : null)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(ttlMs)))
                 .signWith(keyStore.getActiveKey())
                 .compact();
+    }
+
+    /**
+     * One label per home, so that two blocks with the same flat number stay distinct:
+     * block (or tower) and flat number, upper-cased, e.g. {@code B-402}. Null without a flat.
+     */
+    static String flatLabel(AppUser user) {
+        String flat = clean(user.getFlatNo());
+        if (flat == null) return null;
+        String block = clean(user.getBlock());
+        if (block == null) block = clean(user.getTower());
+        return block == null || flat.startsWith(block + "-") ? flat : block + "-" + flat;
+    }
+
+    private static String clean(String value) {
+        return value == null || value.isBlank()
+                ? null : value.trim().replaceAll("\\s+", " ").toUpperCase(java.util.Locale.ROOT);
     }
 
     /** True when the token's signature, issuer and expiry all check out. */
@@ -148,6 +177,11 @@ public class JwtTokenProvider {
 
     public String getEmail(String token) {
         return parse(token).getPayload().getSubject();
+    }
+
+    /** The verified claims of a token; throws when the signature, issuer or expiry is wrong. */
+    Claims getClaims(String token) {
+        return parse(token).getPayload();
     }
 
     public JwtKeyStore getKeyStore() {
