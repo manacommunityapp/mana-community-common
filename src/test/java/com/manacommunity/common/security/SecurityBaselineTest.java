@@ -219,4 +219,19 @@ public class SecurityBaselineTest {
         assertThrows(com.manacommunity.common.exception.ManaCommunityException.class,
                 () -> recaptcha.verify("", "127.0.0.1"));
     }
+
+    @Test
+    @DisplayName("9. JWT Audience Validation: Mints configured audience and rejects wrong audience")
+    void testJwtAudienceValidation() {
+        JwtKeyStore keyStore = new JwtKeyStore(SECRET_V1, "k1", null);
+        JwtTokenProvider apiProvider = new JwtTokenProvider(keyStore, 900000, 604800000, "mana-community", "mana-api");
+        JwtTokenProvider otherProvider = new JwtTokenProvider(keyStore, 900000, 604800000, "mana-community", "other-api");
+
+        AppUser user = AppUser.builder().id(101L).email("sandeep@example.com").role("ADMIN").build();
+        String apiToken = apiProvider.generateToken(user);
+        String otherToken = otherProvider.generateToken(user);
+
+        assertTrue(apiProvider.validateToken(apiToken));
+        assertFalse(apiProvider.validateToken(otherToken));
+    }
 }

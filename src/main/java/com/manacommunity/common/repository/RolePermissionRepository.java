@@ -12,13 +12,29 @@ import java.util.List;
 @Repository
 public interface RolePermissionRepository extends JpaRepository<RolePermission, Long> {
 
-    List<RolePermission> findByRoleIgnoreCase(String role);
+    /**
+     * What a role may do in a society: the society's own settings for the role when it has any, otherwise the
+     * global ones. Rows with a user are personal grants; they carry the role's name too, so they must be left out.
+     */
+    @Query("""
+            SELECT DISTINCT rp.permissionKey FROM RolePermission rp LEFT JOIN rp.roleEntity r
+            WHERE rp.user IS NULL AND UPPER(rp.role) = UPPER(:role)
+              AND (r.communityId = :communityId
+                OR ((r.id IS NULL OR r.communityId IS NULL) AND NOT EXISTS (
+                    SELECT 1 FROM RolePermission own
+                    WHERE own.user IS NULL AND UPPER(own.role) = UPPER(:role)
+                      AND own.roleEntity.communityId = :communityId)))""")
+    List<String> findPermissionKeysForRole(@Param("role") String role, @Param("communityId") Long communityId);
+
+    /** The global settings of a role, without personal grants. Prefer {@link #findPermissionKeysForRole}. */
+    @Query("""
+            SELECT rp FROM RolePermission rp LEFT JOIN rp.roleEntity r
+            WHERE rp.user IS NULL AND UPPER(rp.role) = UPPER(:role) AND (r.id IS NULL OR r.communityId IS NULL)""")
+    List<RolePermission> findByRoleIgnoreCase(@Param("role") String role);
 
     void deleteByRoleIgnoreCase(String role);
 
     void deleteByRoleIgnoreCaseAndUserId(String role, Long userId);
-
-    List<RolePermission> findByRoleIn(List<String> roles);
 
     List<RolePermission> findByUserId(Long userId);
 

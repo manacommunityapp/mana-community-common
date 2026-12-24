@@ -122,11 +122,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         // User-specific permissions first, falling back to role-based permissions.
         List<RolePermission> userPerms = rolePermissionRepository.findByUserId(user.getId());
-        List<RolePermission> permissions = userPerms.isEmpty()
-                ? rolePermissionRepository.findByRoleIgnoreCase(user.getRole())
-                : userPerms;
-        for (RolePermission perm : permissions) {
-            authorities.add(new SimpleGrantedAuthority(perm.getPermissionKey()));
+        Long communityId = user.getCommunity() == null ? null : user.getCommunity().getId();
+        List<String> permissions = userPerms.isEmpty()
+                ? rolePermissionRepository.findPermissionKeysForRole(user.getRole(), communityId)
+                : userPerms.stream().map(RolePermission::getPermissionKey).toList();
+        for (String permission : permissions) {
+            authorities.add(new SimpleGrantedAuthority(permission));
         }
 
         UserPrincipal principal = new UserPrincipal(

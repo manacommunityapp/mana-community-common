@@ -55,19 +55,30 @@ public class JwtTokenProvider {
     private final long expirationMs;
     private final long refreshExpirationMs;
     private final String issuer;
+    private final String audience;
 
     private static final String INSECURE_DEFAULT_PREFIX = "dev-only-insecure-secret";
+
+    public JwtTokenProvider(
+            JwtKeyStore keyStore,
+            long expirationMs,
+            long refreshExpirationMs,
+            String issuer) {
+        this(keyStore, expirationMs, refreshExpirationMs, issuer, null);
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public JwtTokenProvider(
             JwtKeyStore keyStore,
             @Value("${app.security.jwt.expiration-ms:900000}") long expirationMs,
             @Value("${app.security.jwt.refresh-expiration-ms:604800000}") long refreshExpirationMs,
-            @Value("${app.security.jwt.issuer:mana-community}") String issuer) {
+            @Value("${app.security.jwt.issuer:mana-community}") String issuer,
+            @Value("${app.security.jwt.audience:mana-api}") String audience) {
         this.keyStore = keyStore;
         this.expirationMs = expirationMs;
         this.refreshExpirationMs = refreshExpirationMs;
         this.issuer = issuer;
+        this.audience = audience;
     }
 
     public JwtTokenProvider(
@@ -85,6 +96,7 @@ public class JwtTokenProvider {
         this.expirationMs = expirationMs;
         this.refreshExpirationMs = refreshExpirationMs;
         this.issuer = issuer;
+        this.audience = null;
     }
 
     /** Mints a signed, short-lived <b>access</b> token (the API Bearer credential). */
@@ -101,7 +113,7 @@ public class JwtTokenProvider {
         Instant now = Instant.now();
         boolean access = TYPE_ACCESS.equals(type);
         // A null claim value is left out of the token.
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .header().keyId(keyStore.getActiveKeyId()).and()
                 .issuer(issuer)
                 .subject(user.getEmail())
@@ -113,8 +125,11 @@ public class JwtTokenProvider {
                 .claim(FLAT_CLAIM, access ? flatLabel(user) : null)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(ttlMs)))
-                .signWith(keyStore.getActiveKey())
-                .compact();
+                .signWith(keyStore.getActiveKey());
+        if (audience != null && !audience.isBlank()) {
+            builder.audience().add(audience).and();
+        }
+        return builder.compact();
     }
 
     /**
@@ -189,7 +204,7 @@ public class JwtTokenProvider {
     }
 
     private Jws<Claims> parse(String token) {
-        return Jwts.parser()
+        var parserBuilder = Jwts.parser()
                 .requireIssuer(issuer)
                 .keyLocator(header -> {
                     Object kidObj = header.get("kid");
@@ -199,8 +214,10 @@ public class JwtTokenProvider {
                         throw new JwtException("No matching key found in keyring for kid: " + kid);
                     }
                     return k;
-                })
-                .build()
-                .parseSignedClaims(token);
+                });
+        if (audience != null && !audience.isBlank()) {
+            parserBuilder.requireAudience(audience);
+        }
+        return parserBuilder.build().parseSignedClaims(token);
     }
 }
