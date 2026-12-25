@@ -1,13 +1,16 @@
 package com.manacommunity.common.repository;
 
 import com.manacommunity.common.model.RolePermission;
+import com.manacommunity.common.user.model.AppUser;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Repository
 public interface RolePermissionRepository extends JpaRepository<RolePermission, Long> {
@@ -25,6 +28,22 @@ public interface RolePermissionRepository extends JpaRepository<RolePermission, 
                     WHERE own.user IS NULL AND UPPER(own.role) = UPPER(:role)
                       AND own.roleEntity.communityId = :communityId)))""")
     List<String> findPermissionKeysForRole(@Param("role") String role, @Param("communityId") Long communityId);
+
+    /**
+     * Everything the person may do in the society they are in now: their personal grants when they have any,
+     * otherwise what their roles allow there. Personal grants, like roles, stay in the society they were given in.
+     */
+    default Set<String> effectivePermissionKeys(AppUser user) {
+        Long communityId = user.getCommunity() == null ? null : user.getCommunity().getId();
+        Set<String> keys = new LinkedHashSet<>();
+        if (!user.isAwayFrom(communityId) || user.hasRole("SUPER_ADMIN")) {
+            findByUserId(user.getId()).forEach(grant -> keys.add(grant.getPermissionKey()));
+        }
+        if (keys.isEmpty()) {
+            user.getRoleNames().forEach(role -> keys.addAll(findPermissionKeysForRole(role, communityId)));
+        }
+        return keys;
+    }
 
     /** The global settings of a role, without personal grants. Prefer {@link #findPermissionKeysForRole}. */
     @Query("""

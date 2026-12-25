@@ -4,7 +4,6 @@ import com.manacommunity.common.user.security.UserPrincipal;
 
 import static com.manacommunity.common.constants.PermissionConstants.*;
 import com.manacommunity.common.user.model.AppUser;
-import com.manacommunity.common.model.RolePermission;
 import com.manacommunity.common.user.repository.AppUserRepository;
 import com.manacommunity.common.repository.RolePermissionRepository;
 import jakarta.annotation.PostConstruct;
@@ -118,15 +117,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private void setAuthentication(AppUser user, HttpServletRequest request) {
         List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-        authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().toUpperCase()));
-
-        // User-specific permissions first, falling back to role-based permissions.
-        List<RolePermission> userPerms = rolePermissionRepository.findByUserId(user.getId());
-        Long communityId = user.getCommunity() == null ? null : user.getCommunity().getId();
-        List<String> permissions = userPerms.isEmpty()
-                ? rolePermissionRepository.findPermissionKeysForRole(user.getRole(), communityId)
-                : userPerms.stream().map(RolePermission::getPermissionKey).toList();
-        for (String permission : permissions) {
+        for (String role : user.getRoleNames()) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+        }
+        for (String permission : rolePermissionRepository.effectivePermissionKeys(user)) {
             authorities.add(new SimpleGrantedAuthority(permission));
         }
 
@@ -157,8 +151,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         AppUser user = cachedDefaultUser;
         if (user == null) {
             List<AppUser> allUsers = userRepository.findAll();
-            user = allUsers.stream().filter(u -> ROLE_SUPER_ADMIN.equalsIgnoreCase(u.getRole())).findFirst()
-                    .orElseGet(() -> allUsers.stream().filter(u -> ROLE_ADMIN.equalsIgnoreCase(u.getRole())).findFirst()
+            user = allUsers.stream().filter(u -> u.hasRole(ROLE_SUPER_ADMIN)).findFirst()
+                    .orElseGet(() -> allUsers.stream().filter(u -> u.hasRole(ROLE_ADMIN)).findFirst()
                     .orElseGet(() -> allUsers.stream().findFirst().orElse(null)));
             cachedDefaultUser = user;
         }

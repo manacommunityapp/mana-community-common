@@ -19,7 +19,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Authenticates from the access token alone, for services whose database has no {@code app_user}.
@@ -81,7 +80,7 @@ public class TokenClaimsAuthenticationFilter extends OncePerRequestFilter {
                     .community(communityId == null ? null : Community.builder().id(communityId).build())
                     .build();
             return new UserPrincipal(userId, claims.getSubject(), null,
-                    List.of(new SimpleGrantedAuthority("ROLE_" + role.toString().toUpperCase(Locale.ROOT))), user);
+                    user.getRoleNames().stream().map(name -> new SimpleGrantedAuthority("ROLE_" + name)).toList(), user);
         } catch (JwtException | IllegalArgumentException ex) {
             log.debug("Access token rejected: {}", ex.getMessage());
             return null;
